@@ -1,0 +1,27 @@
+#pragma once
+// 생성된 파일 (cmake/Version.hpp.in) — 수정하지 않는다.
+#include <computoryta/core/Types.hpp>
+
+#define COMPUTORYTA_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define COMPUTORYTA_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define COMPUTORYTA_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define COMPUTORYTA_VERSION_STRING "@PROJECT_VERSION@"
+#define COMPUTORYTA_GIT_COMMIT "@COMPUTORYTA_GIT_COMMIT@"
+
+COMPUTORYTA_NAMESPACE_BEGIN
+
+struct VersionInfo {
+    u32 major;
+    u32 minor;
+    u32 patch;
+    const char* string;
+    const char* gitCommit;
+};
+
+inline constexpr VersionInfo kHeaderVersion{COMPUTORYTA_VERSION_MAJOR, COMPUTORYTA_VERSION_MINOR, COMPUTORYTA_VERSION_PATCH,
+    COMPUTORYTA_VERSION_STRING, COMPUTORYTA_GIT_COMMIT};
+
+// 링크된 라이브러리의 버전 (헤더와 다르면 잘못된 바이너리와 링크한 것)
+[[nodiscard]] VersionInfo libraryVersion() noexcept;
+
+COMPUTORYTA_NAMESPACE_END

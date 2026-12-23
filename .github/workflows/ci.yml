@@ -1,0 +1,188 @@
+name: CI
+
+# 원칙 (docs/VERIFICATION.md)
+#   * 실제로 돌린 것만 성공으로 보고한다. GitHub 호스트 러너에는 GPU 가 없으므로 GPU 하드웨어 시험은 CTest 에서 "Skipped" (종료 코드 77) 로
+#     나온다 — 성공으로 세지 않는다. 각 작업의 마지막 단계가 Skipped 시험 목록을 요약에 남긴다.
+#   * Windows 에서는 WARP (Microsoft 소프트웨어 D3D12 장치) 로 D3D12 백엔드 경로를 실제로 실행한다 (test_gpu_warp). 하드웨어 GPU 검증은 아니다.
+#   * "compile-only" 작업 (ARM64 교차 컴파일) 은 빌드만 검증한다 — 실행 검증으로 표시하지 않는다.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+env:
+  AXIONTELA_REF: v0.1.0 # SOURCE 모드 작업 용 — axiontela.lock.json 의 버전과 같아야 한다
+
+jobs:
+  build:
+    name: ${{ matrix.preset }} (${{ matrix.kind }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # PACKAGE 모드 (잠금 파일의 Axiontela 릴리스, SHA-256 검증) — 빌드 · 시험 · 바이너리 패키지 · 소비자 시험
+          - { os: windows-2022,     preset: windows-msvc,     platform: windows-x64-msvc,       kind: run, package: true }
+          - { os: ubuntu-24.04,     preset: linux-gcc,        platform: linux-x64-gnu,          kind: run, package: true, cc: gcc-14, cxx: g++-14 }
+          - { os: macos-15,         preset: macos-appleclang, platform: macos-arm64-appleclang, kind: run, package: true }
+          # Axiontela 패키지가 없는 조합 — SOURCE 모드
+          - { os: windows-2022,     preset: windows-clang-cl, platform: windows-x64-clangcl,    kind: run, axsource: true }
+          - { os: ubuntu-24.04,     preset: linux-clang,      platform: linux-x64-clang,        kind: run, axsource: true, cc: clang-19, cxx: clang++-19 }
+          - { os: ubuntu-24.04-arm, preset: linux-gcc,        platform: linux-arm64-gnu,        kind: run, axsource: true, cc: gcc-14, cxx: g++-14 }
+          - { os: windows-11-arm,   preset: windows-msvc,     platform: windows-arm64-msvc,     kind: run, axsource: true, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: matrix.axsource
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: ${{ matrix.arch || 'x64' }}
+      - name: Install toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build ${{ matrix.cxx == 'clang++-19' && 'clang-19' || 'gcc-14 g++-14' }}
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Configure
+        shell: bash
+        run: |
+          extra="-DCOMPUTORYTA_GIT_COMMIT=${{ github.sha }}"
+          if [ -n "${{ matrix.cxx }}" ]; then extra="$extra -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}"; fi
+          if [ "${{ runner.os }}" = "Windows" ]; then extra="$extra -DCMAKE_C_COMPILER=$([ '${{ matrix.preset }}' = 'windows-clang-cl' ] && echo clang-cl || echo cl)"; fi
+          if [ "${{ matrix.axsource }}" = "true" ]; then extra="$extra -DCOMPUTORYTA_AXIONTELA_MODE=SOURCE -DCOMPUTORYTA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela"; fi
+          cmake --preset ${{ matrix.preset }} $extra
+      - name: Build Debug
+        run: cmake --build build/${{ matrix.preset }} --config Debug
+      - name: Test Debug
+        run: ctest --test-dir build/${{ matrix.preset }} -C Debug --output-on-failure --output-junit ${{ github.workspace }}/junit-debug.xml
+      - name: Build Release
+        run: cmake --build build/${{ matrix.preset }} --config Release
+      - name: Test Release
+        run: ctest --test-dir build/${{ matrix.preset }} -C Release --output-on-failure --output-junit ${{ github.workspace }}/junit-release.xml
+      - name: C ABI smoke test
+        run: ctest --test-dir build/${{ matrix.preset }} -C Release -L c-abi --output-on-failure
+      - name: Report skipped tests (not counted as passed)
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.preset }} on ${{ matrix.os }}"
+            for f in junit-debug.xml junit-release.xml; do
+              [ -f "$f" ] || continue
+              echo "**$f** — skipped (no hardware / unsupported here):"
+              grep -o '<testcase name="[^"]*"[^>]*status="notrun"' "$f" | sed 's/<testcase name="\([^"]*\)".*/- \1/' || true
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Benchmark (quick, Release — CI 러너 수치는 참고용, docs/BENCHMARKS.md 에 쓰지 않는다)
+        shell: bash
+        run: |
+          exe=$(find build/${{ matrix.preset }}/bin -name 'computoryta_bench*' -path '*Release*' -type f | head -1)
+          if [ -n "$exe" ]; then "$exe" --quick --max 1000000 --csv bench-${{ matrix.platform }}.csv; fi
+      - name: Package
+        if: matrix.package
+        run: cmake -DBUILD_DIR=build/${{ matrix.preset }} -DPLATFORM=${{ matrix.platform }} -DOUT_DIR=dist -P tools/package.cmake
+      - name: Consumer test (installed package, separate project)
+        if: matrix.package
+        run: cmake -DBUILD_DIR=build/${{ matrix.preset }} -DCONFIG=Release -P tools/test_consumer.cmake
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.platform }}
+          if-no-files-found: ignore
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.sha256
+            bench-*.csv
+            junit-*.xml
+
+  static-only:
+    # 정적 전용 · SIMD 끔 · 프로파일링 끔 조합이 빌드되고 시험을 통과하는지
+    name: windows-msvc (static, no SIMD, no profiling)
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: >
+          cmake --preset windows-msvc -DCMAKE_C_COMPILER=cl -DCOMPUTORYTA_BUILD_SHARED=OFF -DCOMPUTORYTA_ENABLE_SIMD=OFF
+          -DCOMPUTORYTA_ENABLE_PROFILING=OFF
+      - run: cmake --build build/windows-msvc --config Release
+      - run: ctest --test-dir build/windows-msvc -C Release --output-on-failure
+
+  sanitizers:
+    name: ${{ matrix.preset }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, preset: linux-clang-asan }   # ASan + UBSan
+          - { os: ubuntu-24.04, preset: linux-clang-tsan }   # ThreadSanitizer
+          - { os: windows-2022, preset: windows-msvc-asan }  # MSVC ASan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: runner.os == 'Linux'
+        with:
+          repository: blackvrice/Axiontela
+          ref: ${{ env.AXIONTELA_REF }}
+          path: _axiontela
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -o Acquire::Retries=3 && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 ninja-build clang-19 libclang-rt-19-dev
+      - name: Configure
+        shell: bash
+        run: |
+          extra=""
+          if [ "${{ runner.os }}" = "Linux" ]; then extra="-DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 -DCOMPUTORYTA_AXIONTELA_MODE=SOURCE -DCOMPUTORYTA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela"; fi
+          if [ "${{ runner.os }}" = "Windows" ]; then extra="-DCMAKE_C_COMPILER=cl"; fi
+          cmake --preset ${{ matrix.preset }} $extra
+      - run: cmake --build build/${{ matrix.preset }} --config Debug
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          TSAN_OPTIONS: halt_on_error=1
+        run: ctest --test-dir build/${{ matrix.preset }} -C Debug --output-on-failure
+
+  release:
+    # 태그 v* — build 작업의 패키지를 GitHub Release 에 올린다
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, static-only, sanitizers]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: results-*
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(artifacts/*.zip artifacts/*.tar.gz artifacts/*.sha256)
+          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --title "Computoryta ${GITHUB_REF_NAME#v}" \
+            --notes "See CHANGELOG.md. Packages were built and tested on GitHub-hosted runners (no GPU: GPU hardware tests are reported as skipped)." \
+            "${files[@]}"

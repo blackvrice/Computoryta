@@ -1,0 +1,59 @@
+# Computoryta 패키지 설정.
+#   find_package(Computoryta 0.1 CONFIG REQUIRED)
+#   target_link_libraries(app PRIVATE Computoryta::Computoryta)   # 공유 C++ (있으면) · 아니면 정적
+#   target_link_libraries(app PRIVATE Computoryta::Static)        # 정적 C++ — Axiontela 패키지가 필요하다 (비공개 링크 의존성)
+#   target_link_libraries(app PRIVATE Computoryta::C)             # C ABI (cpty_*) — 다른 의존성 없음
+#
+# 공개 헤더는 Axiontela 를 포함하지 않는다. 정적 라이브러리를 링크할 때만 Axiontela 라이브러리가 필요하다.
+# Axiontela 찾기 순서: 이미 찾은 Axiontela → 패키지 안 사본 (<prefix>/deps/Axiontela) → CMAKE_PREFIX_PATH · Axiontela_DIR.
+@PACKAGE_INIT@
+
+set(Computoryta_BACKENDS "@COMPUTORYTA_PACKAGE_BACKENDS@")
+set(Computoryta_SIMD_PATHS "@COMPUTORYTA_SIMD_PATHS@")
+set(Computoryta_AXIONTELA_VERSION "@COMPUTORYTA_AXIONTELA_VERSION@")
+set(Computoryta_GIT_COMMIT "@COMPUTORYTA_GIT_COMMIT@")
+set(Computoryta_HAS_SHARED @COMPUTORYTA_PACKAGE_HAS_SHARED@)
+set(Computoryta_HAS_STATIC @COMPUTORYTA_PACKAGE_HAS_STATIC@)
+set(Computoryta_HAS_C @COMPUTORYTA_PACKAGE_HAS_C@)
+
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+
+set(Computoryta_STATIC_USABLE OFF)
+if(Computoryta_HAS_STATIC)
+    if(NOT TARGET Axiontela::Task)
+        set(_cpty_bundled "${PACKAGE_PREFIX_DIR}/deps/Axiontela/lib/cmake/Axiontela")
+        if(EXISTS "${_cpty_bundled}/AxiontelaConfig.cmake" AND NOT Axiontela_DIR)
+            set(Axiontela_DIR "${_cpty_bundled}")
+        endif()
+        unset(_cpty_bundled)
+        # 정적 라이브러리를 쓰지 않는 소비자도 있으므로 QUIET — 없으면 Computoryta::Static 만 쓸 수 없다
+        find_package(Axiontela ${Computoryta_AXIONTELA_VERSION} EXACT CONFIG QUIET COMPONENTS Base Task System)
+    endif()
+    if(TARGET Axiontela::Task)
+        set(Computoryta_STATIC_USABLE ON)
+    elseif(NOT Computoryta_HAS_SHARED)
+        set(Computoryta_FOUND FALSE)
+        set(Computoryta_NOT_FOUND_MESSAGE
+            "Computoryta: this package only has the static C++ library, which needs Axiontela ${Computoryta_AXIONTELA_VERSION} (set Axiontela_DIR or bundle deps/Axiontela)")
+        return()
+    endif()
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/ComputorytaTargets.cmake")
+
+foreach(_cpty_c IN LISTS Computoryta_FIND_COMPONENTS)
+    set(Computoryta_${_cpty_c}_FOUND FALSE)
+    if(_cpty_c STREQUAL "C" AND Computoryta_HAS_C)
+        set(Computoryta_C_FOUND TRUE)
+    elseif(_cpty_c STREQUAL "Shared" AND Computoryta_HAS_SHARED)
+        set(Computoryta_Shared_FOUND TRUE)
+    elseif(_cpty_c STREQUAL "Static" AND Computoryta_STATIC_USABLE)
+        set(Computoryta_Static_FOUND TRUE)
+    elseif(_cpty_c IN_LIST Computoryta_BACKENDS)
+        set(Computoryta_${_cpty_c}_FOUND TRUE)
+    endif()
+endforeach()
+unset(_cpty_c)
+
+check_required_components(Computoryta)

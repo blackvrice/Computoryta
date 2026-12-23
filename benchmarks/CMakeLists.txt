@@ -1,0 +1,7 @@
+add_executable(computoryta_bench computoryta_bench.cpp)
+target_link_libraries(computoryta_bench PRIVATE Computoryta::Computoryta computoryta_warnings)
+if(COMPUTORYTA_BUILD_TESTS)
+    # 빠른 실행으로 벤치마크 코드가 동작하는지만 확인 (수치는 docs/BENCHMARKS.md 의 Release 측정을 본다)
+    add_test(NAME benchmark_smoke COMMAND computoryta_bench --quick --max 10000)
+    set_tests_properties(benchmark_smoke PROPERTIES TIMEOUT 300 LABELS "benchmark")
+endif()
