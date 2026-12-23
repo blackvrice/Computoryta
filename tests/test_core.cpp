@@ -404,8 +404,11 @@ TEST_CASE("async: timeout, cancellation of queued work") {
     CHECK_OK(queued.cancel());
     CHECK(queued.poll() == EventStatus::Cancelled);
     CHECK_ERR(queued.wait(), ErrorCode::Cancelled);
-    // 실행 중인 작업은 취소할 수 없다 (cancelRunning = false)
-    std::this_thread::sleep_for(5ms);
+    // 실행 중인 작업은 취소할 수 없다 (cancelRunning = false). 고정 시간 대신 실제로 시작할 때까지 기다린다 (느린 러너 · ASan)
+    for (int i = 0; i < 10000 && running.poll() != EventStatus::Running; ++i) {
+        std::this_thread::sleep_for(1ms);
+    }
+    CHECK(running.poll() == EventStatus::Running);
     CHECK(!running.cancel());
     release = true;
     CHECK_OK(running.wait());

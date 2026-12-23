@@ -7,6 +7,7 @@
 // 종료 코드: 실패가 있으면 1, 통과한 케이스가 없고 모두 건너뛰었으면 77 (ctest SKIP_RETURN_CODE), 그 밖 0.
 // 인자: 부분 문자열을 주면 이름이 그것을 포함하는 케이스만 실행한다. --list 는 목록만.
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -40,8 +41,9 @@ struct Registrar {
 };
 
 struct State {
-    int failures = 0;
-    int checks = 0;
+    // CHECK 를 parallel_for 본문 (여러 스레드) 에서도 쓴다
+    std::atomic<int> failures{0};
+    std::atomic<int> checks{0};
     std::vector<std::string> arguments;
 };
 inline State& state() {
@@ -130,7 +132,7 @@ inline int runAll(int argc, char** argv) {
         std::fflush(stdout);
     }
     const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("\n%d passed, %d failed, %d SKIPPED (%d checks, %.0f ms)\n", passed, failed, skipped, state().checks, total);
+    std::printf("\n%d passed, %d failed, %d SKIPPED (%d checks, %.0f ms)\n", passed, failed, skipped, state().checks.load(), total);
     for (const auto& s : skippedNames) {
         std::printf("  SKIPPED: %s\n", s.c_str());
     }

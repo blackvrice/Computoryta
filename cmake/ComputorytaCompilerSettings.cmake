@@ -23,7 +23,8 @@ endif()
 
 add_library(computoryta_warnings INTERFACE)
 if(MSVC)
-    target_compile_options(computoryta_warnings INTERFACE /W4 /Zc:preprocessor /utf-8 /permissive- /Zc:__cplusplus)
+    target_compile_options(computoryta_warnings INTERFACE /W4 /utf-8 /permissive- /Zc:__cplusplus
+        $<$<CXX_COMPILER_ID:MSVC>:/Zc:preprocessor>) # clang-cl 은 이 옵션을 모른다 (전처리기가 이미 표준)
     if(COMPUTORYTA_WARNINGS_AS_ERRORS)
         target_compile_options(computoryta_warnings INTERFACE /WX)
     endif()

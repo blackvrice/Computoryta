@@ -230,9 +230,13 @@ int main(void) {
         CHECK(ok);
         memset(&t, 0, sizeof t);
         t.struct_size = sizeof t;
+#if COMPUTORYTA_TEST_PROFILING
         CHECK_OK(cpty_event_get_timings(ev, &t));
         CHECK(t.total_ns >= t.execution_ns);
         CHECK(t.dispatch_count == 1);
+#else
+        CHECK_RESULT(cpty_event_get_timings(ev, &t), CPTY_ERROR_NOT_FOUND); /* 프로파일링을 뺀 빌드에는 시간이 없다 */
+#endif
         /* 다른 종류의 핸들을 넘기면 INVALID_HANDLE */
         CHECK_RESULT(cpty_destroy_kernel((cpty_kernel)buf), CPTY_ERROR_INVALID_HANDLE);
         CHECK_OK(cpty_destroy_event(ev));
