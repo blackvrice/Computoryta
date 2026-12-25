@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 env:
-  AXIONTELA_REF: v0.1.0 # SOURCE 모드 작업 용 — axiontela.lock.json 의 버전과 같아야 한다
+  AXIONTELA_REF: v0.3.1 # SOURCE 모드 작업 용 — axiontela.lock.json 의 버전과 같아야 한다
 
 jobs:
   build:
@@ -31,9 +31,8 @@ jobs:
         include:
           # PACKAGE 모드 (잠금 파일의 Axiontela 릴리스, SHA-256 검증) — 빌드 · 시험 · 바이너리 패키지 · 소비자 시험
           - { os: windows-2022,     preset: windows-msvc,     platform: windows-x64-msvc,       kind: run, package: true }
-          - { os: ubuntu-24.04,     preset: linux-gcc,        platform: linux-x64-gnu,          kind: run, package: true, axpic: true, cc: gcc-14, cxx: g++-14 }
+          - { os: ubuntu-24.04,     preset: linux-gcc,        platform: linux-x64-gnu,          kind: run, package: true, cc: gcc-14, cxx: g++-14 }
           - { os: macos-15,         preset: macos-appleclang, platform: macos-arm64-appleclang, kind: run, package: true }
-          #   axpic: 릴리스된 Linux Axiontela 0.1.0 패키지는 PIC 가 아니라 공유 라이브러리에 넣을 수 없다 — 같은 태그를 PIC 로 빌드 · 설치해 SYSTEM 모드로 쓴다
           # Axiontela 패키지가 없는 조합 — SOURCE 모드
           - { os: windows-2022,     preset: windows-clang-cl, platform: windows-x64-clangcl,    kind: run, axsource: true }
           - { os: ubuntu-24.04,     preset: linux-clang,      platform: linux-x64-clang,        kind: run, axsource: true, cc: clang-19, cxx: clang++-19 }
@@ -44,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
-        if: matrix.axsource || matrix.axpic
+        if: matrix.axsource
         with:
           repository: blackvrice/Axiontela
           ref: ${{ env.AXIONTELA_REF }}
@@ -59,14 +58,6 @@ jobs:
       - name: Install Ninja (macOS)
         if: runner.os == 'macOS'
         run: brew install ninja
-      - name: Build and install Axiontela with PIC
-        if: matrix.axpic
-        run: |
-          cmake -S _axiontela --preset linux-gcc -B _axbuild -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DAXIONTELA_BUILD_TESTS=OFF -DAXIONTELA_BUILD_EXAMPLES=OFF
-          for c in Debug Release; do
-            cmake --build _axbuild --config $c
-            cmake --install _axbuild --config $c --prefix "${{ github.workspace }}/_axinstall"
-          done
       - name: Configure
         shell: bash
         run: |
@@ -74,7 +65,6 @@ jobs:
           if [ -n "${{ matrix.cxx }}" ]; then extra="$extra -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}"; fi
           if [ "${{ runner.os }}" = "Windows" ]; then extra="$extra -DCMAKE_C_COMPILER=$([ '${{ matrix.preset }}' = 'windows-clang-cl' ] && echo clang-cl || echo cl)"; fi
           if [ "${{ matrix.axsource }}" = "true" ]; then extra="$extra -DCOMPUTORYTA_AXIONTELA_MODE=SOURCE -DCOMPUTORYTA_AXIONTELA_SOURCE_DIR=${{ github.workspace }}/_axiontela"; fi
-          if [ "${{ matrix.axpic }}" = "true" ]; then extra="$extra -DCOMPUTORYTA_AXIONTELA_MODE=SYSTEM -DCMAKE_PREFIX_PATH=${{ github.workspace }}/_axinstall"; fi
           cmake --preset ${{ matrix.preset }} $extra
       - name: Build Debug
         run: cmake --build build/${{ matrix.preset }} --config Debug
