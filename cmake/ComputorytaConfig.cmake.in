@@ -28,7 +28,7 @@ if(Computoryta_HAS_STATIC)
         endif()
         unset(_cpty_bundled)
         # 정적 라이브러리를 쓰지 않는 소비자도 있으므로 QUIET — 없으면 Computoryta::Static 만 쓸 수 없다
-        find_package(Axiontela ${Computoryta_AXIONTELA_VERSION} EXACT CONFIG QUIET COMPONENTS Base Task System)
+        find_package(Axiontela ${Computoryta_AXIONTELA_VERSION} CONFIG QUIET COMPONENTS Base Task System)
     endif()
     if(TARGET Axiontela::Task)
         set(Computoryta_STATIC_USABLE ON)
