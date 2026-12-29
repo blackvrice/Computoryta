@@ -181,7 +181,7 @@ function(axiontela_dependency)
     endif()
 
     if(version)
-        find_package(Axiontela ${version} EXACT CONFIG REQUIRED COMPONENTS ${ARG_COMPONENTS})
+        find_package(Axiontela ${version} CONFIG REQUIRED COMPONENTS ${ARG_COMPONENTS})
     else()
         find_package(Axiontela CONFIG REQUIRED COMPONENTS ${ARG_COMPONENTS})
     endif()

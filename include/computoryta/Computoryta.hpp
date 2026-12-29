@@ -17,6 +17,7 @@
 #include <computoryta/kernel/ComputeKernel.hpp>
 #include <computoryta/memory/ComputeMemory.hpp>
 #include <computoryta/ops/ComputeOps.hpp>
+#include <computoryta/ops/BatchOps.hpp>
 #include <computoryta/ops/ExecutionPolicy.hpp>
 #include <computoryta/profiling/ComputeProfiler.hpp>
 #include <computoryta/queue/ComputeCommandList.hpp>

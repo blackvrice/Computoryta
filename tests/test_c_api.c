@@ -127,7 +127,7 @@ int main(void) {
 
     printf("Computoryta C ABI test\n");
     cpty_get_version(&v);
-    CHECK(v.major == 0 && v.minor == 1 && v.patch == 0);
+    CHECK(v.major == 0 && v.minor == 2 && v.patch == 0);
     CHECK(cpty_get_abi_version() == CPTY_ABI_VERSION);
     CHECK(cpty_get_backend_count() == 4);
     CHECK((cpty_get_compiled_backends() & CPTY_BACKEND_MASK_CPU) != 0);

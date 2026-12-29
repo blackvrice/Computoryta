@@ -53,7 +53,7 @@ TEST_CASE("version: header and library agree") {
     CHECK(lib.major == kHeaderVersion.major);
     CHECK(lib.minor == kHeaderVersion.minor);
     CHECK(lib.patch == kHeaderVersion.patch);
-    CHECK(std::string_view(lib.string) == "0.1.0");
+    CHECK(std::string_view(lib.string) == "0.2.0");
 }
 
 TEST_CASE("device enumeration: CPU device is always present") {

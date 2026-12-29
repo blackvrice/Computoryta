@@ -14,6 +14,7 @@ computoryta_test(test_core)
 computoryta_test(test_cpu)
 computoryta_test(test_simd)
 computoryta_test(test_graph)
+computoryta_test(test_v0_2)
 computoryta_test(test_gpu)
 set_tests_properties(test_gpu PROPERTIES LABELS "gpu;hardware")
 
